@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PropMetrics — Property Investment Forecaster</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0f0d;
+    --surface: #111a15;
+    --surface2: #172010;
+    --border: #1e2e20;
+    --accent: #7bff6a;
+    --accent2: #b8ff6a;
+    --accent-dim: rgba(123,255,106,0.12);
+    --accent-glow: rgba(123,255,106,0.25);
+    --text: #e8f0e0;
+    --text-dim: #6b8060;
+    --text-mid: #9db090;
+    --danger: #ff6a6a;
+    --warn: #ffcc6a;
+    --gold: #e8c96a;
+    --card-shadow: 0 4px 32px rgba(0,0,0,0.5);
+    --radius: 12px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.5;
+  }
+
+  header {
+    padding: 28px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10,15,13,0.92);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-mark {
+    width: 36px;
+    height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 16px;
+    color: #0a0f0d;
+  }
+
+  .logo-text {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-tag {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .main-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 40px 40px 80px;
+  }
+
+  .hero {
+    margin-bottom: 48px;
+  }
+
+  .hero h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(36px, 5vw, 64px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  .hero h1 em {
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .hero p {
+    color: var(--text-dim);
+    font-size: 14px;
+    max-width: 480px;
+    line-height: 1.7;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 36px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px;
+    width: fit-content;
+  }
+
+  .tab-btn {
+    padding: 10px 20px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    border-radius: 8px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .tab-btn.active {
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 500;
+  }
+
+  .tab-btn:hover:not(.active) {
+    color: var(--text);
+    background: var(--border);
+  }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    box-shadow: var(--card-shadow);
+  }
+
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title::before {
+    content: '';
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  /* Grid layouts */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .grid-sidebar { display: grid; grid-template-columns: 420px 1fr; gap: 24px; align-items: start; }
+
+  /* Form fields */
+  .field-group { margin-bottom: 20px; }
+  .field-group label {
+    display: block;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 7px;
+  }
+
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  input[type="number"], input[type="text"], select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    padding: 11px 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+  input:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-dim);
+  }
+
+  .input-wrap {
+    position: relative;
+  }
+
+  .input-prefix {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-dim);
+    font-size: 13px;
+    pointer-events: none;
+  }
+
+  .input-wrap input { padding-left: 28px; }
+
+  .input-suffix {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-dim);
+    font-size: 12px;
+    pointer-events: none;
+  }
+
+  .input-wrap.has-suffix input { padding-right: 36px; }
+
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b8060' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 36px;
+    cursor: pointer;
+  }
+
+  /* Metrics */
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .metric-card:hover { border-color: var(--accent); }
+
+  .metric-card.highlight {
+    border-color: var(--accent);
+    background: var(--surface2);
+  }
+
+  .metric-card.danger { border-color: var(--danger); }
+  .metric-card.warn { border-color: var(--warn); }
+
+  .metric-label {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+  }
+
+  .metric-value {
+    font-family: 'DM Serif Display', serif;
+    font-size: 32px;
+    line-height: 1;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .metric-value.green { color: var(--accent); }
+  .metric-value.red { color: var(--danger); }
+  .metric-value.gold { color: var(--gold); }
+
+  .metric-sub {
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  /* Comparison */
+  .compare-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 24px;
+  }
+
+  .compare-col {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+
+  .compare-col.managed { border-color: var(--accent); }
+  .compare-col.self { border-color: var(--gold); }
+
+  .compare-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .compare-badge {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+
+  .compare-badge.managed { background: var(--accent-dim); color: var(--accent); border: 1px solid var(--accent); }
+  .compare-badge.self { background: rgba(232,201,106,0.12); color: var(--gold); border: 1px solid var(--gold); }
+
+  .compare-big {
+    font-family: 'DM Serif Display', serif;
+    font-size: 42px;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .compare-big.green { color: var(--accent); }
+  .compare-big.gold { color: var(--gold); }
+  .compare-big.red { color: var(--danger); }
+
+  .breakdown-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+
+  .breakdown-row:last-child { border-bottom: none; }
+
+  .breakdown-row .lbl { color: var(--text-dim); }
+  .breakdown-row .val { font-weight: 500; }
+  .breakdown-row .val.neg { color: var(--danger); }
+  .breakdown-row .val.pos { color: var(--accent); }
+
+  /* Bar chart */
+  .bar-chart { margin-top: 16px; }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    font-size: 12px;
+  }
+
+  .bar-label { width: 130px; color: var(--text-dim); flex-shrink: 0; text-align: right; }
+
+  .bar-track {
+    flex: 1;
+    height: 8px;
+    background: var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+    background: var(--accent);
+  }
+
+  .bar-fill.red { background: var(--danger); }
+  .bar-fill.gold { background: var(--gold); }
+  .bar-fill.dim { background: var(--text-dim); }
+
+  .bar-val { width: 80px; flex-shrink: 0; text-align: right; }
+
+  /* Forecast chart */
+  .forecast-chart-container {
+    position: relative;
+    height: 240px;
+    margin-top: 16px;
+  }
+
+  canvas#forecastCanvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ROI gauge */
+  .gauge-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 0;
+  }
+
+  .gauge-svg { width: 180px; height: 100px; overflow: visible; }
+
+  /* Section divider */
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 32px 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Button */
+  .btn {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 13px 28px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: var(--bg);
+  }
+
+  .btn-primary:hover {
+    background: var(--accent2);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px var(--accent-glow);
+  }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .btn-ghost:hover { border-color: var(--text-mid); }
+
+  /* Toggle switch */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+  }
+
+  .toggle-label {
+    font-size: 12px;
+    color: var(--text-mid);
+  }
+
+  .toggle {
+    position: relative;
+    width: 44px;
+    height: 24px;
+  }
+
+  .toggle input { opacity: 0; width: 0; height: 0; }
+
+  .toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 24px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 3px;
+    top: 3px;
+    background: var(--text-dim);
+    border-radius: 50%;
+    transition: 0.2s;
+  }
+
+  .toggle input:checked + .toggle-slider { background: var(--accent-dim); }
+
+  .toggle input:checked + .toggle-slider::before {
+    transform: translateX(20px);
+    background: var(--accent);
+  }
+
+  /* Verdict */
+  .verdict-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-top: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .verdict-box::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+
+  .verdict-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+    margin-bottom: 10px;
+  }
+
+  .verdict-text {
+    font-size: 13px;
+    color: var(--text-mid);
+    line-height: 1.7;
+  }
+
+  .pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .pill.green { background: var(--accent-dim); color: var(--accent); border: 1px solid var(--accent); }
+  .pill.gold { background: rgba(232,201,106,0.12); color: var(--gold); border: 1px solid var(--gold); }
+  .pill.red { background: rgba(255,106,106,0.12); color: var(--danger); border: 1px solid var(--danger); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .main-container { padding: 24px 20px 60px; }
+    header { padding: 20px; }
+    .grid-sidebar { grid-template-columns: 1fr; }
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr 1fr; }
+    .compare-split { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 600px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    .field-row { grid-template-columns: 1fr; }
+  }
+
+  /* Animations */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .animate-in {
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .animate-delay-1 { animation-delay: 0.1s; }
+  .animate-delay-2 { animation-delay: 0.2s; }
+  .animate-delay-3 { animation-delay: 0.3s; }
+
+  /* Tooltip */
+  /* Tooltip system */
+  .hint {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--border);
+    color: var(--text-dim);
+    font-size: 9px;
+    font-style: normal;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    cursor: help;
+    margin-left: 5px;
+    flex-shrink: 0;
+    position: relative;
+    vertical-align: middle;
+    transition: background 0.15s, color 0.15s;
+    user-select: none;
+  }
+
+  .hint:hover {
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+
+  .hint::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1a2a1c;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+    font-weight: 400;
+    color: var(--text-mid);
+    width: 220px;
+    text-align: left;
+    line-height: 1.6;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s, transform 0.15s;
+    z-index: 999;
+    white-space: normal;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    transform: translateX(-50%) translateY(4px);
+  }
+
+  .hint::before {
+    content: '';
+    position: absolute;
+    bottom: calc(100% + 2px);
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: var(--accent);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 999;
+  }
+
+  .hint:hover::after,
+  .hint:hover::before {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .hint:hover::before {
+    transform: translateX(-50%);
+  }
+
+  /* Flip tooltip when near top of viewport */
+  .hint.flip-down::after {
+    bottom: auto;
+    top: calc(100% + 8px);
+    transform: translateX(-50%) translateY(-4px);
+  }
+
+  .hint.flip-down::before {
+    bottom: auto;
+    top: calc(100% + 2px);
+    border-top-color: transparent;
+    border-bottom-color: var(--accent);
+  }
+
+  .hint.flip-down:hover::after {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Label with hint inline */
+  .label-hint {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+
+  .tooltip-wrap {
+    position: relative;
+    display: inline-block;
+    cursor: help;
+  }
+
+  .tooltip-icon {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--border);
+    color: var(--text-dim);
+    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 6px;
+  }
+
+  .tooltip-tip {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1e2e20;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 11px;
+    color: var(--text-mid);
+    width: 200px;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 10;
+    margin-bottom: 6px;
+  }
+
+  .tooltip-wrap:hover .tooltip-tip { opacity: 1; }
+
+  .spacer-20 { height: 20px; }
+  .spacer-32 { height: 32px; }
+
+  .text-small { font-size: 12px; color: var(--text-dim); }
+
+  /* Slider */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+    box-shadow: 0 0 0 0 var(--accent-glow);
+    transition: box-shadow 0.2s;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    box-shadow: 0 0 0 6px var(--accent-glow);
+  }
+
+  .range-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  .slider-value {
+    display: inline-block;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 1px 8px;
+    border-radius: 20px;
+    font-size: 12px;
+    min-width: 48px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark">P</div>
+    <div class="logo-text">Prop<span>Metrics</span></div>
+  </div>
+  <div class="header-tag">Investment Forecaster — ZAR</div>
+</header>
+
+<div class="main-container">
+  <div class="hero animate-in">
+    <h1>Property <em>Investment</em><br>Analyser</h1>
+    <p>Enter your property details to calculate ROI, compare self-managed vs. agency-managed returns, and forecast over 10 years.</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('calculator')">Calculator</button>
+    <button class="tab-btn" onclick="switchTab('comparison')">Self vs Managed</button>
+    <button class="tab-btn" onclick="switchTab('forecast')">10-Year Forecast</button>
+  </div>
+
+  <!-- ============ TAB: CALCULATOR ============ -->
+  <div id="tab-calculator" class="tab-panel active">
+    <div class="grid-sidebar">
+
+      <!-- INPUTS -->
+      <div>
+        <div class="card animate-in animate-delay-1">
+          <div class="card-title">Property Details</div>
+
+          <div class="field-group">
+            <label>Purchase Price <span class="hint" data-tip="The full price you pay to acquire the property. This is the foundation of your total investment cost.">?</span></label>
+            <div class="input-wrap">
+              <span class="input-prefix">R</span>
+              <input type="number" id="purchasePrice" value="1500000" oninput="calculate()">
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label>Closing Costs <span class="hint" data-tip="Once-off fees paid when the sale is finalised — includes transfer duty, conveyancer fees, and bond registration costs. Typically 3–5% of purchase price.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="closingCosts" value="45000" oninput="calculate()">
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Renovation / Repairs <span class="hint" data-tip="Upfront costs to get the property rent-ready: painting, plumbing fixes, appliances, landscaping, etc. Part of your total initial investment.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="renovationCosts" value="80000" oninput="calculate()">
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label>Number of Units <span class="hint" data-tip="How many separate rentable units the property has. E.g. a block of 4 flats = 4 units. Total income is monthly rent × units × 12.">?</span></label>
+            <input type="number" id="numUnits" value="4" min="1" oninput="calculate()">
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label>Monthly Rent / Unit <span class="hint" data-tip="The rent you charge per unit per month. Multiply by number of units to get your total monthly gross income.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="monthlyRent" value="8500" oninput="calculate()">
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Vacancy Rate <span class="hint" data-tip="The estimated % of time units are empty and not earning rent. 5% means you expect ~18 days vacant per unit per year. Average SA residential vacancy is 5–10%.">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="vacancyRate" value="5" min="0" max="100" oninput="calculate()">
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="spacer-20"></div>
+
+        <div class="card animate-in animate-delay-2">
+          <div class="card-title">Annual Operating Expenses</div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label>Maintenance & Repairs <span class="hint" data-tip="Ongoing costs to keep the property in good condition — plumbing, electrical, general wear-and-tear. A common rule of thumb is 1% of property value per year.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="maintenance" value="24000" oninput="calculate()">
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Property Tax <span class="hint" data-tip="Annual municipal rates and taxes levied on the property by your local municipality. Based on the property's assessed value.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="propertyTax" value="18000" oninput="calculate()">
+              </div>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label>Insurance <span class="hint" data-tip="Building insurance (and optionally landlord insurance) covering fire, flood, structural damage. Contents insurance is usually the tenant's responsibility.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="insurance" value="12000" oninput="calculate()">
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Utilities (Landlord) <span class="hint" data-tip="Water, electricity, or other utilities that you as the landlord pay — for example, shared areas, garden irrigation, or properties where utilities aren't separately metered.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="utilities" value="6000" oninput="calculate()">
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label>Other Operating Expenses <span class="hint" data-tip="Any additional recurring costs: levies, security, garden services, accounting fees, advertising for tenants, etc.">?</span></label>
+            <div class="input-wrap">
+              <span class="input-prefix">R</span>
+              <input type="number" id="otherExpenses" value="8000" oninput="calculate()">
+            </div>
+          </div>
+        </div>
+
+        <div class="spacer-20"></div>
+
+        <div class="card animate-in animate-delay-3">
+          <div class="card-title">Financing</div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label>Annual Mortgage Payment <span class="hint" data-tip="Total bond repayments over 12 months (principal + interest). If you bought cash, enter 0. Monthly bond repayment × 12.">?</span></label>
+              <div class="input-wrap">
+                <span class="input-prefix">R</span>
+                <input type="number" id="mortgagePayment" value="156000" oninput="calculate()">
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Annual Appreciation <span class="hint" data-tip="The expected yearly % increase in property value. SA residential property has historically appreciated ~6–8% per year, though this varies by location and market conditions.">?</span></label>
+              <div class="input-wrap has-suffix">
+                <input type="number" id="appreciation" value="6" min="0" max="30" oninput="calculate()">
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label>Annual Rent Increase <span class="hint" data-tip="The % you raise rent each year. SA landlords typically increase rent by CPI (inflation) or a fixed % — commonly 5–8%. This compounds your income significantly over time.">?</span> &nbsp;
+              <span class="slider-value" id="rentIncreaseDisplay">5%</span>
+            </label>
+            <input type="range" id="rentIncrease" min="0" max="15" step="0.5" value="5" oninput="updateSlider(this); calculate()">
+            <div class="range-labels"><span>0%</span><span>7.5%</span><span>15%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESULTS -->
+      <div>
+        <div class="section-title">Results (Self-Managed)</div>
+        <div class="grid-2">
+          <div class="metric-card highlight animate-in">
+            <div class="metric-label">Annual ROI <span class="hint flip-down" data-tip="Return on Investment — your annual cash flow divided by total money invested (purchase + closing + renovation). E.g. 5% means you earn R5 for every R100 invested.">?</span></div>
+            <div class="metric-value green" id="roi">—</div>
+            <div class="metric-sub">Cash-on-cash return</div>
+          </div>
+          <div class="metric-card animate-in animate-delay-1">
+            <div class="metric-label">Annual Cash Flow <span class="hint flip-down" data-tip="The actual cash left in your pocket after ALL expenses and mortgage payments. Positive = profit. Negative = you're topping up each month.">?</span></div>
+            <div class="metric-value" id="cashflow">—</div>
+            <div class="metric-sub">After mortgage & expenses</div>
+          </div>
+          <div class="metric-card animate-in animate-delay-2">
+            <div class="metric-label">Net Operating Income <span class="hint flip-down" data-tip="NOI = Gross Rent − Vacancy − Operating Expenses. This shows the property's earning power before factoring in how you financed it (no mortgage deducted yet).">?</span></div>
+            <div class="metric-value" id="noi">—</div>
+            <div class="metric-sub">Before financing</div>
+          </div>
+          <div class="metric-card animate-in animate-delay-3">
+            <div class="metric-label">Gross Rental Yield <span class="hint flip-down" data-tip="Annual gross rent ÷ purchase price. A quick snapshot of income potential — ignores expenses. SA residential properties typically yield 6–10% gross.">?</span></div>
+            <div class="metric-value" id="grossYield">—</div>
+            <div class="metric-sub">Gross income / purchase</div>
+          </div>
+        </div>
+
+        <div class="spacer-20"></div>
+
+        <div class="card">
+          <div class="card-title">Income Breakdown</div>
+          <div class="bar-chart" id="barChart"></div>
+        </div>
+
+        <div class="spacer-20"></div>
+
+        <div class="grid-2">
+          <div class="metric-card animate-in">
+            <div class="metric-label">Cap Rate <span class="hint flip-down" data-tip="Capitalisation Rate = NOI ÷ Purchase Price. Used to compare properties regardless of financing. A cap rate of 7–9% is generally considered healthy in SA.">?</span></div>
+            <div class="metric-value gold" id="capRate">—</div>
+            <div class="metric-sub">NOI / purchase price</div>
+          </div>
+          <div class="metric-card animate-in animate-delay-1">
+            <div class="metric-label">Payback Period <span class="hint flip-down" data-tip="How many years of cash flow it takes to recoup your total initial investment. Shorter is better. Calculated as: Total Investment ÷ Annual Cash Flow.">?</span></div>
+            <div class="metric-value" id="payback">—</div>
+            <div class="metric-sub">Years to recoup investment</div>
+          </div>
+        </div>
+
+        <div class="spacer-20"></div>
+
+        <div class="verdict-box" id="verdictBox">
+          <div class="verdict-title">Analysing your investment...</div>
+          <div class="verdict-text">Fill in the details to get your personalised verdict.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TAB: COMPARISON ============ -->
+  <div id="tab-comparison" class="tab-panel">
+    <div class="card">
+      <div class="card-title">Management Fee</div>
+      <div style="max-width: 400px;">
+        <div class="field-group">
+          <label>Property Management Fee <span class="hint" data-tip="The % of gross rental income charged monthly by a property management company. They handle tenant sourcing, rent collection, maintenance coordination, and legal compliance. Typical SA agencies charge 8–12%.">?</span> &nbsp;
+            <span class="slider-value" id="mgmtFeeDisplay">10%</span>
+          </label>
+          <input type="range" id="mgmtFeeSlider" min="5" max="20" step="0.5" value="10"
+            oninput="updateSlider(this); calculate()">
+          <div class="range-labels"><span>5%</span><span>12.5%</span><span>20%</span></div>
+        </div>
+        <div class="text-small">Percentage of gross rental income charged by management company.</div>
+      </div>
+    </div>
+
+    <div class="compare-split">
+      <div class="compare-col self">
+        <div class="compare-header">
+          <div class="compare-badge self">Self-Managed</div>
+        </div>
+        <div class="compare-big gold" id="cmp-self-cashflow">—</div>
+        <div class="metric-sub">Annual Cash Flow</div>
+        <div class="spacer-20"></div>
+        <div class="breakdown-row"><span class="lbl">Gross Rental Income <span class="hint flip-down" data-tip="Total rent from all units over 12 months, before any deductions. Units × Monthly Rent × 12.">?</span></span><span class="val" id="cmp-self-income">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Vacancy Loss <span class="hint flip-down" data-tip="Income lost due to empty units. Based on your vacancy rate % applied to gross rental income.">?</span></span><span class="val neg" id="cmp-self-vacancy">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Management Fee <span class="hint flip-down" data-tip="When self-managing, you pay no agency fee — but you invest your own time in tenant management, maintenance calls, and admin.">?</span></span><span class="val">R 0</span></div>
+        <div class="breakdown-row"><span class="lbl">Operating Expenses <span class="hint flip-down" data-tip="All recurring property costs: maintenance, tax, insurance, utilities, and other expenses entered in the calculator tab.">?</span></span><span class="val neg" id="cmp-self-opex">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Mortgage <span class="hint flip-down" data-tip="Annual bond repayment. This is the same in both scenarios — the financing doesn't change based on who manages the property.">?</span></span><span class="val neg" id="cmp-self-mortgage">—</span></div>
+        <div class="breakdown-row"><span class="lbl">ROI <span class="hint flip-down" data-tip="Return on Investment as a % of your total upfront investment (purchase + closing costs + renovations).">?</span></span><span class="val pos" id="cmp-self-roi">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Cap Rate <span class="hint flip-down" data-tip="Net Operating Income ÷ Purchase Price. An unfinanced measure of the property's yield — useful for comparing different properties.">?</span></span><span class="val" id="cmp-self-cap">—</span></div>
+      </div>
+
+      <div class="compare-col managed">
+        <div class="compare-header">
+          <div class="compare-badge managed">Agency Managed</div>
+        </div>
+        <div class="compare-big green" id="cmp-mgd-cashflow">—</div>
+        <div class="metric-sub">Annual Cash Flow</div>
+        <div class="spacer-20"></div>
+        <div class="breakdown-row"><span class="lbl">Gross Rental Income <span class="hint flip-down" data-tip="Total rent from all units over 12 months, before any deductions. Units × Monthly Rent × 12.">?</span></span><span class="val" id="cmp-mgd-income">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Vacancy Loss <span class="hint flip-down" data-tip="Agencies often reduce vacancy through faster tenant placement, but the vacancy rate here is held equal for a fair comparison.">?</span></span><span class="val neg" id="cmp-mgd-vacancy">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Management Fee <span class="hint flip-down" data-tip="The agency's cut — a % of effective rental income. This covers tenant sourcing, inspections, rent collection, maintenance coordination, and legal compliance.">?</span></span><span class="val neg" id="cmp-mgd-fee">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Operating Expenses <span class="hint flip-down" data-tip="All recurring property costs: maintenance, tax, insurance, utilities, and other expenses entered in the calculator tab.">?</span></span><span class="val neg" id="cmp-mgd-opex">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Mortgage <span class="hint flip-down" data-tip="Annual bond repayment. This is the same in both scenarios — the financing doesn't change based on who manages the property.">?</span></span><span class="val neg" id="cmp-mgd-mortgage">—</span></div>
+        <div class="breakdown-row"><span class="lbl">ROI <span class="hint flip-down" data-tip="Return on Investment after the management fee is deducted. Compare this to the self-managed ROI to see the true cost of outsourcing.">?</span></span><span class="val pos" id="cmp-mgd-roi">—</span></div>
+        <div class="breakdown-row"><span class="lbl">Cap Rate <span class="hint flip-down" data-tip="Net Operating Income ÷ Purchase Price. Note that the cap rate changes when management fees are included in operating costs.">?</span></span><span class="val" id="cmp-mgd-cap">—</span></div>
+      </div>
+    </div>
+
+    <div class="verdict-box" id="cmpVerdictBox" style="margin-top: 24px;">
+      <div class="verdict-title">Comparison Loading...</div>
+      <div class="verdict-text">Calculate once to see the comparison verdict.</div>
+    </div>
+  </div>
+
+  <!-- ============ TAB: FORECAST ============ -->
+  <div id="tab-forecast" class="tab-panel">
+    <div class="grid-4" style="margin-bottom: 24px;">
+      <div class="metric-card">
+        <div class="metric-label">Equity (Year 10) <span class="hint flip-down" data-tip="The increase in property value after 10 years of appreciation. Equity = Year 10 Value − Purchase Price. This is unrealised profit until you sell.">?</span></div>
+        <div class="metric-value green" id="eq10">—</div>
+        <div class="metric-sub">Appreciation based</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Cumulative Cash Flow <span class="hint flip-down" data-tip="The total cash profit accumulated over 10 years of self-managing, after all expenses and mortgage payments. Shows your total pocket income over the period.">?</span></div>
+        <div class="metric-value gold" id="cumCF">—</div>
+        <div class="metric-sub">Self-managed (10yr)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Year 10 Monthly Rent <span class="hint flip-down" data-tip="What you'd be charging per unit per month in Year 10, after applying your annual rent increase % compounded each year.">?</span></div>
+        <div class="metric-value" id="rent10">—</div>
+        <div class="metric-sub">After annual increases</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Total Return (10yr) <span class="hint flip-down" data-tip="Your combined wealth creation over 10 years: Cumulative Cash Flow + Property Equity Gained. This is the full picture of what the investment builds for you.">?</span></div>
+        <div class="metric-value green" id="totalReturn10">—</div>
+        <div class="metric-sub">Cash flow + appreciation</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">10-Year Financial Projection</div>
+      <canvas id="forecastCanvas" height="260"></canvas>
+    </div>
+
+    <div class="spacer-20"></div>
+
+    <div class="card">
+      <div class="card-title">Year-by-Year Breakdown</div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px;" id="forecastTable">
+          <thead>
+            <tr style="color: var(--text-dim); border-bottom: 1px solid var(--border); text-align: right;">
+              <th style="text-align: left; padding: 8px 12px;">Year</th>
+              <th style="padding: 8px 12px;">Monthly Rent <span class="hint flip-down" data-tip="Per-unit monthly rent after compounding your annual rent increase each year.">?</span></th>
+              <th style="padding: 8px 12px;">Gross Income <span class="hint flip-down" data-tip="All units × monthly rent × 12, before vacancy or expenses.">?</span></th>
+              <th style="padding: 8px 12px;">NOI (Self) <span class="hint flip-down" data-tip="Net Operating Income: Effective income minus all operating expenses. Mortgage not yet deducted.">?</span></th>
+              <th style="padding: 8px 12px;">Cash Flow (Self) <span class="hint flip-down" data-tip="NOI minus mortgage. Your actual annual profit when self-managing. Grows as rent increases outpace fixed expenses.">?</span></th>
+              <th style="padding: 8px 12px;">Cash Flow (Managed) <span class="hint flip-down" data-tip="Annual profit after deducting the property management fee. Lower than self-managed but requires less of your time.">?</span></th>
+              <th style="padding: 8px 12px;">Property Value <span class="hint flip-down" data-tip="Estimated value after compounding annual appreciation. This is unrealised wealth — only unlocked when you sell or refinance.">?</span></th>
+              <th style="padding: 8px 12px;">ROI (Self) <span class="hint flip-down" data-tip="Cash-on-cash return for that year. Improves over time as rents grow while your initial investment stays fixed.">?</span></th>
+            </tr>
+          </thead>
+          <tbody id="forecastBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- Helpers ---
+const fmt = (n, dec=0) => {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  const abs = Math.abs(n);
+  const prefix = n < 0 ? '-' : '';
+  return prefix + 'R\u202F' + abs.toLocaleString('en-ZA', {minimumFractionDigits: dec, maximumFractionDigits: dec});
+};
+const pct = (n, dec=2) => isNaN(n) ? '—' : n.toFixed(dec) + '%';
+const val = id => parseFloat(document.getElementById(id).value) || 0;
+
+function updateSlider(el) {
+  const displayId = el.id + 'Display';
+  const disp = document.getElementById(displayId);
+  if (disp) disp.textContent = el.value + '%';
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+  calculate();
+}
+
+// --- Core Calculation ---
+function getInputs() {
+  return {
+    purchasePrice: val('purchasePrice'),
+    closingCosts: val('closingCosts'),
+    renovationCosts: val('renovationCosts'),
+    numUnits: val('numUnits') || 1,
+    monthlyRent: val('monthlyRent'),
+    vacancyRate: val('vacancyRate') / 100,
+    maintenance: val('maintenance'),
+    propertyTax: val('propertyTax'),
+    insurance: val('insurance'),
+    utilities: val('utilities'),
+    otherExpenses: val('otherExpenses'),
+    mortgagePayment: val('mortgagePayment'),
+    appreciation: val('appreciation') / 100,
+    rentIncrease: val('rentIncrease') / 100,
+    mgmtFee: val('mgmtFeeSlider') / 100,
+  };
+}
+
+function calcROI(inp, managed = false) {
+  const totalInvestment = inp.purchasePrice + inp.closingCosts + inp.renovationCosts;
+  const grossRental = inp.monthlyRent * inp.numUnits * 12;
+  const vacancyLoss = grossRental * inp.vacancyRate;
+  const effectiveIncome = grossRental - vacancyLoss;
+  const mgmtFeeAmt = managed ? effectiveIncome * inp.mgmtFee : 0;
+  const opex = inp.maintenance + inp.propertyTax + inp.insurance + inp.utilities + inp.otherExpenses;
+  const noi = effectiveIncome - mgmtFeeAmt - opex;
+  const cashflow = noi - inp.mortgagePayment;
+  const roi = (cashflow / totalInvestment) * 100;
+  const capRate = (noi / inp.purchasePrice) * 100;
+  const grossYield = (grossRental / inp.purchasePrice) * 100;
+  const payback = cashflow > 0 ? totalInvestment / cashflow : Infinity;
+
+  return { totalInvestment, grossRental, vacancyLoss, effectiveIncome, mgmtFeeAmt, opex, noi, cashflow, roi, capRate, grossYield, payback };
+}
+
+function calculate() {
+  const inp = getInputs();
+  const self = calcROI(inp, false);
+  const mgd = calcROI(inp, true);
+
+  // --- TAB 1: Calculator ---
+  const cfEl = document.getElementById('cashflow');
+  cfEl.textContent = fmt(self.cashflow);
+  cfEl.className = 'metric-value ' + (self.cashflow >= 0 ? 'green' : 'red');
+
+  document.getElementById('roi').textContent = pct(self.roi);
+  document.getElementById('noi').textContent = fmt(self.noi);
+  document.getElementById('grossYield').textContent = pct(self.grossYield);
+  document.getElementById('capRate').textContent = pct(self.capRate);
+  document.getElementById('payback').textContent = self.payback === Infinity ? '∞' : self.payback.toFixed(1) + ' yrs';
+
+  // Bar chart
+  const barData = [
+    { label: 'Gross Income', val: self.grossRental, max: self.grossRental, type: '' },
+    { label: 'Vacancy Loss', val: self.vacancyLoss, max: self.grossRental, type: 'red' },
+    { label: 'Operating Exp.', val: self.opex, max: self.grossRental, type: 'gold' },
+    { label: 'Mortgage', val: inp.mortgagePayment, max: self.grossRental, type: 'dim' },
+    { label: 'Net Cash Flow', val: Math.max(0, self.cashflow), max: self.grossRental, type: self.cashflow >= 0 ? '' : 'red' },
+  ];
+
+  document.getElementById('barChart').innerHTML = barData.map(b => `
+    <div class="bar-row">
+      <div class="bar-label">${b.label}</div>
+      <div class="bar-track"><div class="bar-fill ${b.type}" style="width:${Math.min(100, (b.val / b.max * 100)).toFixed(1)}%"></div></div>
+      <div class="bar-val">${fmt(b.val)}</div>
+    </div>
+  `).join('');
+
+  // Verdict
+  let verdict, vtext;
+  if (self.roi >= 8) { verdict = '🟢 Strong Investment'; vtext = `With an ROI of ${pct(self.roi)}, this property is generating excellent returns. Cap rate of ${pct(self.capRate)} is healthy and cash flow is positive. Consider scaling your portfolio.`; }
+  else if (self.roi >= 4) { verdict = '🟡 Decent Investment'; vtext = `ROI of ${pct(self.roi)} is reasonable for the market. Payback period of ${self.payback.toFixed(1)} years. Look for ways to increase rent or reduce expenses to push toward double-digit returns.`; }
+  else if (self.roi > 0) { verdict = '🟠 Thin Returns'; vtext = `ROI of ${pct(self.roi)} is low. Vacancy, expenses, or financing may be too high. Revisit your pricing strategy or cost structure before committing.`; }
+  else { verdict = '🔴 Negative Cash Flow'; vtext = `This investment is currently losing R${Math.abs(self.cashflow).toLocaleString('en-ZA')} per year. Consider renegotiating the purchase price, increasing rent, or improving occupancy.`; }
+
+  document.getElementById('verdictBox').innerHTML = `<div class="verdict-title">${verdict}</div><div class="verdict-text">${vtext}</div>`;
+
+  // --- TAB 2: Comparison ---
+  document.getElementById('cmp-self-cashflow').textContent = fmt(self.cashflow);
+  document.getElementById('cmp-self-cashflow').className = 'compare-big ' + (self.cashflow >= 0 ? 'gold' : 'red');
+  document.getElementById('cmp-self-income').textContent = fmt(self.grossRental);
+  document.getElementById('cmp-self-vacancy').textContent = '-' + fmt(self.vacancyLoss);
+  document.getElementById('cmp-self-opex').textContent = '-' + fmt(self.opex);
+  document.getElementById('cmp-self-mortgage').textContent = '-' + fmt(inp.mortgagePayment);
+  document.getElementById('cmp-self-roi').textContent = pct(self.roi);
+  document.getElementById('cmp-self-cap').textContent = pct(self.capRate);
+
+  document.getElementById('cmp-mgd-cashflow').textContent = fmt(mgd.cashflow);
+  document.getElementById('cmp-mgd-cashflow').className = 'compare-big ' + (mgd.cashflow >= 0 ? 'green' : 'red');
+  document.getElementById('cmp-mgd-income').textContent = fmt(mgd.grossRental);
+  document.getElementById('cmp-mgd-vacancy').textContent = '-' + fmt(mgd.vacancyLoss);
+  document.getElementById('cmp-mgd-fee').textContent = '-' + fmt(mgd.mgmtFeeAmt);
+  document.getElementById('cmp-mgd-opex').textContent = '-' + fmt(mgd.opex);
+  document.getElementById('cmp-mgd-mortgage').textContent = '-' + fmt(inp.mortgagePayment);
+  document.getElementById('cmp-mgd-roi').textContent = pct(mgd.roi);
+  document.getElementById('cmp-mgd-cap').textContent = pct(mgd.capRate);
+
+  const diff = self.cashflow - mgd.cashflow;
+  const better = diff > 0 ? 'self-managing' : 'using a property manager';
+  const cmpVerdict = `Self-managed returns <strong>${fmt(self.cashflow)}/yr</strong> vs managed <strong>${fmt(mgd.cashflow)}/yr</strong>. 
+    The management fee costs <strong>${fmt(mgd.mgmtFeeAmt)}/yr</strong> (${pct(val('mgmtFeeSlider'), 0)} of gross income). 
+    ${diff > 0 ? `Self-managing saves you <strong>${fmt(diff)}/yr</strong>. However, consider the time & expertise required.` 
+    : `A property manager would increase your annual loss by ${fmt(Math.abs(diff))}.`}`;
+
+  document.getElementById('cmpVerdictBox').innerHTML = `<div class="verdict-title">💡 The Numbers Say: ${better === 'self-managing' ? 'Self-Manage' : 'Use an Agent'}</div><div class="verdict-text">${cmpVerdict}</div>`;
+
+  // --- TAB 3: Forecast ---
+  drawForecast(inp, self, mgd);
+}
+
+function drawForecast(inp, self, mgd) {
+  const years = 10;
+  const rows = [];
+  let rent = inp.monthlyRent;
+  let propValue = inp.purchasePrice;
+  let cumCFSelf = 0;
+
+  for (let y = 1; y <= years; y++) {
+    rent = rent * (1 + inp.rentIncrease);
+    propValue = propValue * (1 + inp.appreciation);
+    const gross = rent * inp.numUnits * 12;
+    const vacLoss = gross * inp.vacancyRate;
+    const eff = gross - vacLoss;
+    const opex = inp.maintenance + inp.propertyTax + inp.insurance + inp.utilities + inp.otherExpenses;
+    const noi = eff - opex;
+    const cfSelf = noi - inp.mortgagePayment;
+    const cfMgd = eff - (eff * inp.mgmtFee) - opex - inp.mortgagePayment;
+    cumCFSelf += cfSelf;
+    const roiSelf = (cfSelf / self.totalInvestment) * 100;
+    rows.push({ y, rent, gross, noi, cfSelf, cfMgd, propValue, roiSelf });
+  }
+
+  const last = rows[rows.length - 1];
+  const equity = last.propValue - inp.purchasePrice;
+  document.getElementById('eq10').textContent = fmt(equity);
+  document.getElementById('cumCF').textContent = fmt(cumCFSelf);
+  document.getElementById('rent10').textContent = fmt(last.rent) + '/mo';
+  document.getElementById('totalReturn10').textContent = fmt(cumCFSelf + equity);
+
+  // Table
+  document.getElementById('forecastBody').innerHTML = rows.map(r => `
+    <tr style="border-bottom: 1px solid var(--border); text-align: right;">
+      <td style="text-align: left; padding: 8px 12px; color: var(--accent); font-weight: 500;">Yr ${r.y}</td>
+      <td style="padding: 8px 12px;">${fmt(r.rent)}</td>
+      <td style="padding: 8px 12px;">${fmt(r.gross)}</td>
+      <td style="padding: 8px 12px;">${fmt(r.noi)}</td>
+      <td style="padding: 8px 12px; color: ${r.cfSelf >= 0 ? 'var(--accent)' : 'var(--danger)'};">${fmt(r.cfSelf)}</td>
+      <td style="padding: 8px 12px; color: ${r.cfMgd >= 0 ? 'var(--accent)' : 'var(--danger)'};">${fmt(r.cfMgd)}</td>
+      <td style="padding: 8px 12px; color: var(--gold);">${fmt(r.propValue)}</td>
+      <td style="padding: 8px 12px;">${pct(r.roiSelf)}</td>
+    </tr>
+  `).join('');
+
+  // Canvas chart
+  drawCanvas(rows, self, inp);
+}
+
+function drawCanvas(rows, self, inp) {
+  const canvas = document.getElementById('forecastCanvas');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const W = rect.width - 56;
+  const H = 260;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const PAD = { top: 20, right: 20, bottom: 40, left: 70 };
+  const cW = W - PAD.left - PAD.right;
+  const cH = H - PAD.top - PAD.bottom;
+
+  const allVals = [
+    ...rows.map(r => r.cfSelf),
+    ...rows.map(r => r.cfMgd),
+    ...rows.map(r => r.propValue / 10),
+  ];
+  const minVal = Math.min(...allVals, 0);
+  const maxVal = Math.max(...allVals);
+
+  function scaleY(v) {
+    return PAD.top + cH - ((v - minVal) / (maxVal - minVal)) * cH;
+  }
+
+  function scaleX(i) {
+    return PAD.left + (i / (rows.length - 1)) * cW;
+  }
+
+  // Grid lines
+  const gridCount = 5;
+  ctx.strokeStyle = '#1e2e20';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= gridCount; i++) {
+    const v = minVal + (maxVal - minVal) * (i / gridCount);
+    const y = scaleY(v);
+    ctx.beginPath();
+    ctx.moveTo(PAD.left, y);
+    ctx.lineTo(W - PAD.right, y);
+    ctx.stroke();
+    ctx.fillStyle = '#6b8060';
+    ctx.font = '10px DM Mono, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(fmt(v), PAD.left - 8, y + 4);
+  }
+
+  // Zero line
+  if (minVal < 0) {
+    const zeroY = scaleY(0);
+    ctx.strokeStyle = '#2e4030';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(PAD.left, zeroY);
+    ctx.lineTo(W - PAD.right, zeroY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // X labels
+  ctx.fillStyle = '#6b8060';
+  ctx.font = '10px DM Mono, monospace';
+  ctx.textAlign = 'center';
+  rows.forEach((r, i) => {
+    ctx.fillText('Yr ' + r.y, scaleX(i), H - PAD.bottom + 18);
+  });
+
+  // Draw line helper
+  function drawLine(data, color, dashed = false) {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    if (dashed) ctx.setLineDash([5, 4]);
+    data.forEach((v, i) => {
+      const x = scaleX(i);
+      const y = scaleY(v);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Dots
+    data.forEach((v, i) => {
+      ctx.beginPath();
+      ctx.arc(scaleX(i), scaleY(v), 4, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    });
+  }
+
+  // Shaded area for self cashflow
+  ctx.beginPath();
+  rows.forEach((r, i) => {
+    const x = scaleX(i);
+    const y = scaleY(r.cfSelf);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo(scaleX(rows.length - 1), scaleY(0));
+  ctx.lineTo(scaleX(0), scaleY(0));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(123,255,106,0.06)';
+  ctx.fill();
+
+  drawLine(rows.map(r => r.cfSelf), '#7bff6a');
+  drawLine(rows.map(r => r.cfMgd), '#e8c96a', true);
+  drawLine(rows.map(r => r.propValue / 10), '#4a7a50', false);
+
+  // Legend
+  const legend = [
+    { color: '#7bff6a', label: 'Cash Flow (Self)', dashed: false },
+    { color: '#e8c96a', label: 'Cash Flow (Managed)', dashed: true },
+    { color: '#4a7a50', label: 'Prop. Value ÷ 10', dashed: false },
+  ];
+
+  let lx = PAD.left;
+  legend.forEach(l => {
+    ctx.beginPath();
+    ctx.strokeStyle = l.color;
+    ctx.lineWidth = 2;
+    if (l.dashed) ctx.setLineDash([4, 3]);
+    ctx.moveTo(lx, 12);
+    ctx.lineTo(lx + 22, 12);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#9db090';
+    ctx.font = '10px DM Mono, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(l.label, lx + 28, 16);
+    lx += ctx.measureText(l.label).width + 52;
+  });
+}
+
+// Initial calculation
+calculate();
+window.addEventListener('resize', calculate);
+</script>
+</body>
+</html>

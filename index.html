@@ -1,29 +1,279 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Crunchyroll</title>
-  <style>
-    html, body { height: 100%; margin: 0; background: #1b1b1f; font-family: system-ui, sans-serif; }
-    .bar {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 8px 14px; background: #f47521; color: #fff; font-size: 14px;
-    }
-    .bar a { color: #fff; font-weight: 600; }
-    iframe { display: block; width: 100%; height: calc(100% - 38px); border: 0; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyframe Animator</title>
+<style>
+:root{--bg:#f3f4f7;--panel:#fff;--ink:#1c2230;--mute:#6b7385;--line:#d9dce3;--acc:#2f5bea;--lane:#eceff4}
+@media (prefers-color-scheme:dark){:root{--bg:#13161d;--panel:#1c202a;--ink:#e8ebf2;--mute:#8d95a8;--line:#303646;--acc:#7799ff;--lane:#161922}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0 10px 0 0}
+button,select,input[type=number]{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+main{display:grid;grid-template-columns:1fr 220px;gap:12px;padding:12px;max-width:1200px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+#stagebox{padding:8px}
+canvas{display:block;width:100%;height:auto;border-radius:4px;touch-action:none;cursor:grab;background:#fff}
+aside{padding:12px;display:flex;flex-direction:column;gap:10px}
+aside label{display:flex;flex-direction:column;gap:2px;color:var(--mute);font-size:12px}
+aside input[type=range]{width:100%}
+aside input[type=color]{width:100%;height:30px;padding:0;border:1px solid var(--line);border-radius:6px}
+#tl{position:relative;margin:0 12px 12px;max-width:1176px;margin-inline:auto;padding:8px 0}
+.row,.rulerrow{display:grid;grid-template-columns:110px 1fr;align-items:center}
+.lbl{padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;color:var(--mute)}
+.row.sel .lbl{color:var(--ink);font-weight:600}
+.lane,#ruler{position:relative;height:30px;margin-right:12px;background:var(--lane);border-radius:4px;cursor:pointer}
+.row{margin-top:4px}
+#ruler{height:22px;background:none;border-bottom:1px solid var(--line);border-radius:0}
+#ruler span{position:absolute;top:4px;font-size:11px;color:var(--mute);transform:translateX(-50%)}
+.kf{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;background:var(--acc);transform:rotate(45deg);border-radius:2px;cursor:ew-resize}
+#ph{position:absolute;top:8px;bottom:8px;width:2px;background:#e0533d;pointer-events:none;left:calc(110px + (100% - 122px) * var(--p,0))}
+#bar{display:flex;gap:8px;align-items:center;padding:0 12px 8px}
+#time{font-variant-numeric:tabular-nums;color:var(--mute);min-width:90px}
+.hint{color:var(--mute);font-size:12px;padding:0 14px 14px;max-width:1200px;margin:0 auto}
+@media(max-width:720px){main{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-  <div class="bar">
-    <span>Crunchyroll</span>
-    <a href="https://www.crunchyroll.com" target="_blank" rel="noopener">Open in new tab</a>
+<header>
+  <h1>Keyframe Animator</h1>
+  <button id="addRect">Add rectangle</button>
+  <button id="addCircle">Add circle</button>
+  <button id="addGif">Import GIF</button>
+  <button id="save">Save</button>
+  <button id="load">Load</button>
+  <input id="file" type="file" hidden>
+</header>
+
+<main>
+  <div id="stagebox" class="card"><canvas id="stage" width="800" height="450"></canvas></div>
+  <aside class="card">
+    <label>Scale <input id="pScale" type="range" min="0.1" max="3" step="0.01"></label>
+    <label>Rotation <input id="pRot" type="range" min="-360" max="360" step="1"></label>
+    <label>Opacity <input id="pOp" type="range" min="0" max="1" step="0.01"></label>
+    <label>Fill <input id="pFill" type="color" value="#e0533d"></label>
+    <label>Easing into next keyframe
+      <select id="pEase"><option value="linear">Linear</option><option value="easeIn">Ease in</option><option value="easeOut">Ease out</option><option value="easeInOut">Ease in-out</option></select>
+    </label>
+    <button id="addKf" class="primary">Add keyframe at playhead</button>
+    <button id="delKf">Delete keyframe at playhead</button>
+    <button id="delObj">Delete object</button>
+  </aside>
+</main>
+
+<section id="tl" class="card">
+  <div id="bar">
+    <button id="play" class="primary">Play</button>
+    <button id="stop">Stop</button>
+    <label><input id="loop" type="checkbox" checked> Loop</label>
+    <label>Duration (s) <input id="dur" type="number" min="1" max="60" step="0.5" value="5" style="width:70px"></label>
+    <span id="time">0.00 s</span>
   </div>
-  <iframe
-    src="https://www.crunchyroll.com"
-    title="Crunchyroll"
-    allow="fullscreen; autoplay; encrypted-media"
-    allowfullscreen
-    referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <div class="rulerrow"><div></div><div id="ruler"></div></div>
+  <div id="rows"></div>
+  <div id="ph"></div>
+</section>
+<p class="hint">Add an object, move the playhead, then drag the object or use the sliders and add a keyframe. Once an object has a keyframe, edits at the playhead create keyframes automatically. Drag diamonds to retime. GIF import needs a browser with ImageDecoder (Chrome, Edge, Safari). Saved projects skip GIF objects.</p>
+
+<script>
+const W=800,H=450,$=s=>document.querySelector(s);
+const cv=$('#stage'),ctx=cv.getContext('2d');
+const S={objs:[],sel:null,t:0,dur:5000,playing:false,n:0};
+const PROPS=['x','y','scale','rotation','opacity'];
+const EASE={linear:u=>u,easeIn:u=>u*u,easeOut:u=>u*(2-u),easeInOut:u=>u<.5?2*u*u:-1+(4-2*u)*u};
+const COLORS=['#e0533d','#2f9e75','#d9a21b','#6b5bd6'];
+
+function add(type,extra={}){
+  const o={id:++S.n,type,name:type+' '+S.n,w:120,h:80,fill:COLORS[S.n%4],
+    base:{x:W/2,y:H/2,scale:1,rotation:0,opacity:1},kfs:[],...extra};
+  S.objs.push(o);S.sel=o;refresh();return o;
+}
+function val(o,t){
+  const k=o.kfs;if(!k.length)return o.base;
+  if(t<=k[0].t)return k[0];
+  const l=k[k.length-1];if(t>=l.t)return l;
+  let i=0;while(k[i+1].t<t)i++;
+  const a=k[i],b=k[i+1],u=EASE[a.ease||'linear']((t-a.t)/(b.t-a.t)),r={};
+  for(const p of PROPS)r[p]=a[p]+(b[p]-a[p])*u;
+  return r;
+}
+function kfAt(o,t){return o.kfs.find(k=>Math.abs(k.t-t)<1)}
+function setKf(o,t,v){
+  let k=kfAt(o,t);
+  if(!k){k={t,ease:$('#pEase').value};o.kfs.push(k);o.kfs.sort((a,b)=>a.t-b.t)}
+  for(const p of PROPS)k[p]=v[p];
+}
+function commit(o,patch){
+  const v={...val(o,S.t),...patch};
+  if(o.kfs.length)setKf(o,S.t,v);else Object.assign(o.base,v);
+  renderTL();setTime(S.t);
+}
+
+function frameOf(o,t){
+  let m=t%o.total,acc=0;
+  for(const f of o.frames){acc+=f.delay;if(m<acc)return f.bmp}
+  return o.frames[o.frames.length-1].bmp;
+}
+function draw(){
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  for(const o of S.objs){
+    const v=val(o,S.t);
+    ctx.save();ctx.globalAlpha=v.opacity;
+    ctx.translate(v.x,v.y);ctx.rotate(v.rotation*Math.PI/180);ctx.scale(v.scale,v.scale);
+    if(o.type==='gif')ctx.drawImage(frameOf(o,S.t),-o.w/2,-o.h/2,o.w,o.h);
+    else if(o.type==='circle'){ctx.beginPath();ctx.ellipse(0,0,o.w/2,o.h/2,0,0,7);ctx.fillStyle=o.fill;ctx.fill()}
+    else{ctx.fillStyle=o.fill;ctx.fillRect(-o.w/2,-o.h/2,o.w,o.h)}
+    if(o===S.sel){ctx.globalAlpha=1;ctx.strokeStyle='#2f5bea';ctx.lineWidth=2/v.scale;ctx.strokeRect(-o.w/2,-o.h/2,o.w,o.h)}
+    ctx.restore();
+  }
+}
+function hit(x,y){
+  for(let i=S.objs.length-1;i>=0;i--){
+    const o=S.objs[i],v=val(o,S.t),a=-v.rotation*Math.PI/180,dx=x-v.x,dy=y-v.y;
+    const lx=(dx*Math.cos(a)-dy*Math.sin(a))/v.scale,ly=(dx*Math.sin(a)+dy*Math.cos(a))/v.scale;
+    if(Math.abs(lx)<=o.w/2&&Math.abs(ly)<=o.h/2)return o;
+  }
+  return null;
+}
+
+/* Stage interaction */
+function pt(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]}
+cv.addEventListener('pointerdown',e=>{
+  const [x,y]=pt(e),o=hit(x,y);
+  S.sel=o;refresh();if(!o)return;
+  const v=val(o,S.t),ox=x-v.x,oy=y-v.y;
+  cv.setPointerCapture(e.pointerId);
+  const mv=ev=>{const [px,py]=pt(ev);commit(o,{x:Math.round(px-ox),y:Math.round(py-oy)})};
+  const up=()=>{cv.removeEventListener('pointermove',mv);cv.removeEventListener('pointerup',up)};
+  cv.addEventListener('pointermove',mv);cv.addEventListener('pointerup',up);
+});
+
+/* Properties panel */
+const sliders={pScale:'scale',pRot:'rotation',pOp:'opacity'};
+for(const [id,p] of Object.entries(sliders))
+  $('#'+id).addEventListener('input',e=>{if(S.sel)commit(S.sel,{[p]:+e.target.value})});
+$('#pFill').addEventListener('input',e=>{if(S.sel){S.sel.fill=e.target.value;draw()}});
+$('#pEase').addEventListener('change',e=>{const k=S.sel&&kfAt(S.sel,S.t);if(k)k.ease=e.target.value});
+$('#addKf').onclick=()=>{if(S.sel){setKf(S.sel,S.t,val(S.sel,S.t));refresh()}};
+$('#delKf').onclick=()=>{const o=S.sel,k=o&&kfAt(o,S.t);if(k){o.kfs.splice(o.kfs.indexOf(k),1);refresh()}};
+$('#delObj').onclick=()=>{if(S.sel){S.objs.splice(S.objs.indexOf(S.sel),1);S.sel=S.objs[S.objs.length-1]||null;refresh()}};
+$('#addRect').onclick=()=>add('rect');
+$('#addCircle').onclick=()=>add('circle');
+
+/* Timeline */
+function tFrom(e){const r=$('#ruler').getBoundingClientRect();return Math.round(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*S.dur)}
+function drag(e,fn){
+  e.target.setPointerCapture(e.pointerId);
+  const up=()=>{removeEventListener('pointermove',fn);removeEventListener('pointerup',up);refresh()};
+  addEventListener('pointermove',fn);addEventListener('pointerup',up);
+}
+function renderTL(){
+  const ruler=$('#ruler');ruler.innerHTML='';
+  const step=S.dur>20000?5000:1000;
+  for(let t=0;t<=S.dur;t+=step){const s=document.createElement('span');s.style.left=t/S.dur*100+'%';s.textContent=t/1000+'s';ruler.appendChild(s)}
+  const rows=$('#rows');rows.innerHTML='';
+  for(const o of S.objs){
+    const r=document.createElement('div');r.className='row'+(o===S.sel?' sel':'');
+    const lbl=document.createElement('div');lbl.className='lbl';lbl.textContent=o.name;
+    lbl.onclick=()=>{S.sel=o;refresh()};
+    const lane=document.createElement('div');lane.className='lane';
+    lane.addEventListener('pointerdown',e=>{if(e.target!==lane)return;S.sel=o;setTime(tFrom(e));refresh()});
+    for(const k of o.kfs){
+      const d=document.createElement('i');d.className='kf';d.style.left=k.t/S.dur*100+'%';
+      d.title=(k.t/1000).toFixed(2)+' s';
+      d.addEventListener('pointerdown',e=>{
+        e.stopPropagation();S.sel=o;setTime(k.t);
+        drag(e,ev=>{k.t=tFrom(ev);o.kfs.sort((a,b)=>a.t-b.t);d.style.left=k.t/S.dur*100+'%';setTime(k.t)});
+      });
+      lane.appendChild(d);
+    }
+    r.append(lbl,lane);rows.appendChild(r);
+  }
+}
+$('#ruler').addEventListener('pointerdown',e=>{if(e.target.tagName==='SPAN')return;setTime(tFrom(e));drag(e,ev=>setTime(tFrom(ev)))});
+
+function setTime(t){
+  S.t=Math.max(0,Math.min(S.dur,t));
+  $('#time').textContent=(S.t/1000).toFixed(2)+' s';
+  $('#ph').style.setProperty('--p',S.t/S.dur);
+  const o=S.sel,off=!o;
+  for(const id of ['pScale','pRot','pOp','pFill','pEase','addKf','delKf','delObj'])$('#'+id).disabled=off;
+  if(o){
+    const v=val(o,S.t);
+    $('#pScale').value=v.scale;$('#pRot').value=v.rotation;$('#pOp').value=v.opacity;
+    if(o.type!=='gif')$('#pFill').value=o.fill;
+    const k=kfAt(o,S.t);if(k)$('#pEase').value=k.ease||'linear';
+  }
+  draw();
+}
+function refresh(){renderTL();setTime(S.t)}
+
+/* Playback */
+let last=0;
+function tick(now){
+  if(!S.playing)return;
+  let t=S.t+(now-last);last=now;
+  if(t>=S.dur){if($('#loop').checked)t%=S.dur;else{t=S.dur;S.playing=false;$('#play').textContent='Play'}}
+  setTime(t);
+  if(S.playing)requestAnimationFrame(tick);
+}
+$('#play').onclick=()=>{
+  S.playing=!S.playing;$('#play').textContent=S.playing?'Pause':'Play';
+  if(S.playing){if(S.t>=S.dur)S.t=0;last=performance.now();requestAnimationFrame(tick)}
+};
+$('#stop').onclick=()=>{S.playing=false;$('#play').textContent='Play';setTime(0)};
+$('#dur').onchange=e=>{S.dur=Math.max(1000,Math.min(60000,+e.target.value*1000||5000));refresh()};
+
+/* GIF import */
+async function importGif(file){
+  if(!('ImageDecoder' in window)){alert('GIF import needs a browser with ImageDecoder, such as Chrome, Edge or Safari.');return}
+  try{
+    const d=new ImageDecoder({data:file.stream(),type:'image/gif'});
+    await d.tracks.ready;
+    const n=Math.min(d.tracks.selectedTrack.frameCount,300),frames=[];let total=0;
+    for(let i=0;i<n;i++){
+      const {image}=await d.decode({frameIndex:i});
+      const delay=Math.max(20,(image.duration||100000)/1000);
+      frames.push({bmp:await createImageBitmap(image),delay});total+=delay;image.close();
+    }
+    const w=frames[0].bmp.width,h=frames[0].bmp.height,s=Math.min(1,300/Math.max(w,h));
+    add('gif',{name:file.name,w:w*s,h:h*s,frames,total});
+  }catch(err){alert('Could not read that GIF.')}
+}
+
+/* Save and load */
+const fileIn=$('#file');let mode='';
+$('#addGif').onclick=()=>{mode='gif';fileIn.accept='image/gif';fileIn.value='';fileIn.click()};
+$('#load').onclick=()=>{mode='json';fileIn.accept='.json,application/json';fileIn.value='';fileIn.click()};
+fileIn.onchange=async()=>{
+  const f=fileIn.files[0];if(!f)return;
+  if(mode==='gif')return importGif(f);
+  try{
+    const p=JSON.parse(await f.text());
+    S.dur=p.dur;S.objs=p.objs;S.n=Math.max(0,...p.objs.map(o=>o.id));S.sel=S.objs[0]||null;
+    $('#dur').value=S.dur/1000;refresh();
+  }catch(err){alert('That file is not a valid project.')}
+};
+$('#save').onclick=()=>{
+  const data=JSON.stringify({dur:S.dur,objs:S.objs.filter(o=>o.type!=='gif')},null,2);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  a.download='animation.json';a.click();URL.revokeObjectURL(a.href);
+};
+
+/* Starter scene: a box that slides across */
+const demo=add('rect',{name:'Box',fill:'#2f5bea'});
+demo.kfs=[
+  {t:0,x:150,y:225,scale:1,rotation:0,opacity:1,ease:'easeInOut'},
+  {t:2500,x:650,y:225,scale:1.4,rotation:180,opacity:1,ease:'easeOut'},
+  {t:5000,x:150,y:225,scale:1,rotation:360,opacity:.4,ease:'linear'}
+];
+refresh();
+</script>
 </body>
 </html>

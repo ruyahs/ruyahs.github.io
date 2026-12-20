@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Camera scanner – photos to simple polygons</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1d21;--card:#10292e;--line:#23484e;--ink:#eef6f4;--mut:#9fc0ba;--acc:#ff7a59;--ok:#7ef0b0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:14px 14px 60px}
+h1{font-size:20px;margin:6px 0}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:22px 0 8px}
+p,li{color:var(--mut);margin:6px 0}
+ol{padding-left:20px}
+button,select,label.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;min-height:42px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a0b06;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+button.on{border-color:var(--ok);color:var(--ok)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.row>*{flex:1 1 auto}
+.stage{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
+.stage video{width:100%;height:100%;object-fit:cover;display:block}
+.stage .guide{position:absolute;inset:0;pointer-events:none}
+.stage .badge{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:99px}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.thumbs figure{margin:0;position:relative;flex:0 0 auto}
+.thumbs canvas{display:block;height:84px;border-radius:8px;border:1px solid var(--line)}
+.thumbs figcaption{position:absolute;left:4px;bottom:4px;font-size:12px;background:rgba(0,0,0,.65);padding:0 6px;border-radius:6px}
+.thumbs button{position:absolute;right:2px;top:2px;min-height:0;padding:0 7px;font-size:14px;line-height:22px;border-radius:99px}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:8px 0}
+.ctl input[type=range]{grid-column:1/-1;width:100%}
+input[type=range]{accent-color:var(--acc)}
+input[type=number]{font:inherit;width:90px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px}
+#view{width:100%;height:min(70vh,480px);display:block;background:#08181b;border-radius:12px;touch-action:none}
+#stats{background:var(--card);border-radius:10px;padding:8px 10px;margin-top:8px;white-space:pre-line;color:var(--ink);font-variant-numeric:tabular-nums}
+#msg{color:var(--ok);min-height:1.4em}
+a{color:var(--ok)}
+</style></head><body>
+<main>
+<h1>Camera scanner</h1>
+<p>Uses just the camera — no depth sensor needed, so it works on iPhone and Android. Take photos of an object from all sides and it carves a rough 3D shape from the silhouettes, then simplifies it into polygons. <a href="scan.html">Depth scanner →</a></p>
+
+<h2>Set up</h2>
+<ol>
+  <li>Put the object on a plain, contrasting surface (white paper on a table works well) with even light.</li>
+  <li>Keep the phone still at the same distance and height, with the whole object in view.</li>
+  <li>After each photo, turn the <b>object</b> by an equal step (e.g. 45° for 8 photos) — a lazy Susan helps.</li>
+</ol>
+<div class="row" style="align-items:center">
+  <label>Photos per full turn <select id="per"><option>6</option><option selected>8</option><option>12</option></select></label>
+  <label>Object height (cm) <input id="hcm" type="number" min="1" max="200" step="0.5" value="10"></label>
+</div>
+
+<h2>1 · Capture</h2>
+<div class="stage" id="stage">
+  <video id="vid" playsinline muted autoplay></video>
+  <svg class="guide" viewBox="0 0 100 75" preserveAspectRatio="none"><rect x="22" y="8" width="56" height="60" rx="3" fill="none" stroke="rgba(126,240,176,.8)" stroke-width=".5" stroke-dasharray="2 2"/></svg>
+  <div class="badge" id="badge">Photo 1 of 8</div>
+</div>
+<div class="row">
+  <button id="camBtn" class="pri">Start camera</button>
+  <button id="snapBtn" disabled>Take photo</button>
+  <label class="btn" style="text-align:center">Add photo file…<input id="file" type="file" accept="image/*" multiple hidden></label>
+  <button id="demoBtn">Demo</button>
+</div>
+<div id="msg"></div>
+<div class="thumbs" id="thumbs"></div>
+<div class="ctl"><span>Background sensitivity (how different from the surface counts as object)</span><output id="thrO"></output>
+  <input id="thr" type="range" min="15" max="140" value="55"></div>
+
+<h2>2 · Build polygons</h2>
+<div class="row"><button id="buildBtn" class="pri" disabled>Build shape</button>
+  <select id="mode" aria-label="Shape mode">
+    <option value="hull">Convex hull</option>
+    <option value="layers">Layered hull</option>
+    <option value="obb">Oriented box</option>
+    <option value="aabb">Axis-aligned box</option>
+  </select></div>
+<div class="ctl"><span>Simplify (merge points within)</span><output id="coarseO"></output>
+  <input id="coarse" type="range" min="0" max="100" value="20"></div>
+<div class="ctl" id="layersCtl"><span>Layers</span><output id="layersO"></output>
+  <input id="layers" type="range" min="2" max="20" value="6"></div>
+
+<h2>3 · Result</h2>
+<canvas id="view"></canvas>
+<div class="row">
+  <button id="vPts" class="on">Points</button><button id="vMesh" class="on">Faces</button><button id="vEdge" class="on">Edges</button>
+  <button id="exportBtn" disabled>Export OBJ</button>
+</div>
+<div id="stats">Take at least 3 photos, then press “Build shape”.</div>
+</main>
+
+<script type="module">
+import * as THREE from './three-bundle.js';
+import {OrbitControls} from './three-bundle.js';
+import {snap,hullMesh,layersMesh,boxMesh} from './mesh.js';
+const $=id=>document.getElementById(id);
+
+/* ---------- camera ---------- */
+let stream=null;
+const W=220;                                   // working width in pixels
+const shots=[];                                // {frame:ImageData,w,h,mask:Uint8Array,box}
+$('camBtn').onclick=async()=>{
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;$('vid').srcObject=null;$('camBtn').textContent='Start camera';$('snapBtn').disabled=true;return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false});
+    $('vid').srcObject=stream;await $('vid').play();
+    $('camBtn').textContent='Stop camera';$('snapBtn').disabled=false;$('msg').textContent='';
+  }catch(e){$('msg').textContent='Camera unavailable ('+(e.name||e.message)+'). You can still use “Add photo file…”.'}
+};
+$('snapBtn').onclick=()=>{
+  const v=$('vid');if(!v.videoWidth)return;
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);addShot(c);
+};
+$('file').onchange=async e=>{
+  for(const f of e.target.files){const img=new Image();img.src=URL.createObjectURL(f);await img.decode();
+    const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);addShot(c);URL.revokeObjectURL(img.src)}
+  e.target.value='';
+};
+$('per').onchange=()=>{badge();drawThumbs()};
+
+/* ---------- segmentation ---------- */
+function addShot(src){
+  const w=W,h=Math.round(W*src.height/src.width);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,w,h);
+  shots.push({frame:x.getImageData(0,0,w,h),w,h,mask:null,box:null});
+  segmentAll();badge();drawThumbs();
+}
+function median(a){a.sort((p,q)=>p-q);return a[a.length>>1]}
+function segment(s,thr){
+  const {w,h,frame}=s,d=frame.data,r=[],g=[],b=[],m=Math.max(3,Math.round(w*.05));
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(x<m||y<m||x>=w-m||y>=h-m){const i=(y*w+x)*4;r.push(d[i]);g.push(d[i+1]);b.push(d[i+2])}
+  }
+  const R=median(r),G=median(g),B=median(b),t2=thr*thr;
+  const fg=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){const a=d[i*4]-R,bb=d[i*4+1]-G,c=d[i*4+2]-B;fg[i]=a*a+bb*bb+c*c>t2?1:0}
+  // flood the background from the border; whatever isn't reached is object (fills holes)
+  const bg=new Uint8Array(w*h),st=[];
+  const seed=i=>{if(!fg[i]&&!bg[i]){bg[i]=1;st.push(i)}};
+  for(let x=0;x<w;x++){seed(x);seed((h-1)*w+x)}for(let y=0;y<h;y++){seed(y*w);seed(y*w+w-1)}
+  while(st.length){const i=st.pop(),x=i%w,y=(i/w)|0;
+    if(x>0)seed(i-1);if(x<w-1)seed(i+1);if(y>0)seed(i-w);if(y<h-1)seed(i+w)}
+  const obj=new Uint8Array(w*h);for(let i=0;i<w*h;i++)obj[i]=bg[i]?0:1;
+  // keep only the largest blob
+  const lab=new Int32Array(w*h);let best=0,bestN=0,id=0;
+  for(let i=0;i<w*h;i++){
+    if(!obj[i]||lab[i])continue;id++;let n=0;st.push(i);lab[i]=id;
+    while(st.length){const j=st.pop(),x=j%w,y=(j/w)|0;n++;
+      for(const k of [x>0?j-1:-1,x<w-1?j+1:-1,y>0?j-w:-1,y<h-1?j+w:-1])if(k>=0&&obj[k]&&!lab[k]){lab[k]=id;st.push(k)}}
+    if(n>bestN){bestN=n;best=id}
+  }
+  const mask=new Uint8Array(w*h);let x0=w,x1=-1,y0=h,y1=-1;
+  for(let i=0;i<w*h;i++)if(lab[i]===best){mask[i]=1;const x=i%w,y=(i/w)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  s.mask=mask;s.box=bestN>20?{x0,x1,y0,y1}:null;
+}
+function segmentAll(){shots.forEach(s=>segment(s,+$('thr').value));$('thrO').textContent=$('thr').value}
+$('thr').oninput=()=>{segmentAll();drawThumbs()};
+function badge(){const n=+$('per').value;$('badge').textContent=`Photo ${Math.min(shots.length+1,n)} of ${n}`+(shots.length>=n?' · done':'')}
+function drawThumbs(){
+  const box=$('thumbs');box.innerHTML='';const n=+$('per').value;
+  shots.forEach((s,i)=>{
+    const f=document.createElement('figure'),c=document.createElement('canvas');c.width=s.w;c.height=s.h;
+    const x=c.getContext('2d'),img=x.createImageData(s.w,s.h);
+    for(let k=0;k<s.w*s.h;k++){const o=k*4;const m=s.mask[k];
+      img.data[o]=s.frame.data[o]*(m?.4:1)+(m?150:0);img.data[o+1]=s.frame.data[o+1]*(m?.4:1)+(m?60:0);img.data[o+2]=s.frame.data[o+2]*(m?.4:1)+(m?30:0);img.data[o+3]=255}
+    x.putImageData(img,0,0);
+    const cap=document.createElement('figcaption');cap.textContent=Math.round(i*360/n)+'°'+(s.box?'':' ⚠');
+    const del=document.createElement('button');del.textContent='×';del.setAttribute('aria-label','Delete photo');
+    del.onclick=()=>{shots.splice(i,1);badge();drawThumbs()};
+    f.append(c,cap,del);box.append(f);
+  });
+  $('buildBtn').disabled=shots.filter(s=>s.box).length<3;
+}
+
+/* ---------- visual-hull carving ---------- */
+function carve(){
+  const n=+$('per').value,H=+$('hcm').value;
+  const views=shots.map((s,i)=>({s,th:i*2*Math.PI/n})).filter(v=>v.s.box);
+  if(views.length<3)return new Float32Array(0);
+  let cx=0,yb=0,hpx=0,wpx=0;
+  for(const {s} of views){const b=s.box;cx+=(b.x0+b.x1+1)/2;yb+=b.y1+1;hpx=Math.max(hpx,b.y1-b.y0+1);wpx=Math.max(wpx,b.x1-b.x0+1)}
+  cx/=views.length;yb/=views.length;
+  const sc=H/hpx;                                   // cm per pixel (orthographic approximation)
+  const R=wpx*sc/2*1.1,G=56,vs=Math.max(2*R,H)/G;
+  const gx=Math.ceil(2*R/vs),gy=Math.ceil(H*1.05/vs);
+  const inside=new Uint8Array(gx*gy*gx);
+  const cs=views.map(v=>[Math.cos(v.th),Math.sin(v.th)]);
+  for(let iy=0;iy<gy;iy++){const y=(iy+.5)*vs;
+    for(let ix=0;ix<gx;ix++){const x=-R+(ix+.5)*vs;
+      for(let iz=0;iz<gx;iz++){const z=-R+(iz+.5)*vs;
+        let ok=1;
+        for(let k=0;k<views.length;k++){
+          const s=views[k].s,u=x*cs[k][0]+z*cs[k][1];
+          const px=Math.floor(cx+u/sc),py=Math.floor(yb-y/sc);
+          if(px<0||py<0||px>=s.w||py>=s.h||!s.mask[py*s.w+px]){ok=0;break}
+        }
+        inside[(iy*gx+iz)*gx+ix]=ok;
+      }}}
+  const at=(x,y,z)=>x<0||y<0||z<0||x>=gx||y>=gy||z>=gx?0:inside[(y*gx+z)*gx+x];
+  const out=[];
+  for(let iy=0;iy<gy;iy++)for(let iz=0;iz<gx;iz++)for(let ix=0;ix<gx;ix++){
+    if(!at(ix,iy,iz))continue;
+    if(at(ix-1,iy,iz)&&at(ix+1,iy,iz)&&at(ix,iy-1,iz)&&at(ix,iy+1,iz)&&at(ix,iy,iz-1)&&at(ix,iy,iz+1))continue;   // interior
+    out.push((-R+(ix+.5)*vs)/100,(iy+.5)*vs/100,(-R+(iz+.5)*vs)/100);
+  }
+  return Float32Array.from(out);
+}
+
+/* ---------- viewer ---------- */
+const canvas=$('view');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x08181b);
+const camera=new THREE.PerspectiveCamera(50,1,.005,20);camera.position.set(.25,.2,.3);
+const controls=new OrbitControls(camera,canvas);controls.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x335566,1.6));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(1,2,1.5);scene.add(sun);
+const grid=new THREE.GridHelper(1,20,0x2a5a60,0x1b3b40);scene.add(grid);
+const ptsGeo=new THREE.BufferGeometry(),ptsMat=new THREE.PointsMaterial({size:.004,vertexColors:true});
+const ptsObj=new THREE.Points(ptsGeo,ptsMat);ptsObj.frustumCulled=false;scene.add(ptsObj);
+const meshObj=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({color:0xff7a59,flatShading:true,transparent:true,opacity:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));scene.add(meshObj);
+const edgeObj=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffffff}));scene.add(edgeObj);
+let pts=new Float32Array(0),result=null;
+
+function colors(p){const n=p.length/3,c=new Float32Array(p.length);let lo=1e9,hi=-1e9;
+  for(let i=0;i<n;i++){lo=Math.min(lo,p[i*3+1]);hi=Math.max(hi,p[i*3+1])}
+  const col=new THREE.Color();for(let i=0;i<n;i++){col.setHSL(.5-.45*(hi>lo?(p[i*3+1]-lo)/(hi-lo):.5),.75,.6);c.set([col.r,col.g,col.b],i*3)}return c}
+function mesh(){
+  const mode=$('mode').value;
+  $('layersCtl').style.display=mode==='layers'?'':'none';
+  const cm=+$('coarse').value/10;$('coarseO').textContent=cm.toFixed(1)+' cm';$('layersO').textContent=$('layers').value;
+  const base=(mode==='hull'||mode==='layers')?snap(pts,cm/100):pts;
+  result=null;
+  if(base.length>=12)result=mode==='hull'?hullMesh(base):mode==='layers'?layersMesh(base,+$('layers').value):boxMesh(base,mode==='obb');
+  meshObj.geometry.dispose();edgeObj.geometry.dispose();
+  meshObj.geometry=new THREE.BufferGeometry();edgeObj.geometry=new THREE.BufferGeometry();
+  if(result){
+    meshObj.geometry.setAttribute('position',new THREE.BufferAttribute(result.verts,3));
+    meshObj.geometry.setIndex(new THREE.BufferAttribute(result.idx,1));meshObj.geometry.computeVertexNormals();
+    edgeObj.geometry.setAttribute('position',new THREE.BufferAttribute(result.edges,3));
+  }
+  let t=`Carved points: ${pts.length/3}`;
+  if(pts.length){const s=new THREE.Box3().setFromArray(pts).getSize(new THREE.Vector3());t+=`\nSize: ${(s.x*100).toFixed(1)} × ${(s.y*100).toFixed(1)} × ${(s.z*100).toFixed(1)} cm (w × h × d)`}
+  t+=result?`\nMesh: ${result.verts.length/3} vertices, ${result.idx.length/3} triangles`:'\nMesh: not enough points';
+  $('stats').textContent=pts.length?t:'The silhouettes left nothing — check the photos (⚠ marks a photo where no object was found) or adjust the sensitivity.';
+  $('exportBtn').disabled=!result;
+}
+function build(){
+  pts=carve();
+  ptsGeo.setAttribute('position',new THREE.BufferAttribute(pts,3));ptsGeo.setAttribute('color',new THREE.BufferAttribute(colors(pts),3));
+  mesh();
+  if(pts.length){
+    const bb=new THREE.Box3().setFromArray(pts),c=bb.getCenter(new THREE.Vector3()),r=Math.max(...bb.getSize(new THREE.Vector3()).toArray());
+    controls.target.copy(c);camera.position.copy(c).add(new THREE.Vector3(.9,.7,1.1).multiplyScalar(r*1.6));
+    grid.scale.setScalar(Math.max(r*2.5,.3));ptsMat.size=Math.max(r*.015,.002);
+  }
+}
+$('buildBtn').onclick=build;
+['mode','coarse','layers'].forEach(id=>$(id).addEventListener('input',()=>pts.length&&mesh()));
+for(const [b,o] of [['vPts',ptsObj],['vMesh',meshObj],['vEdge',edgeObj]])$(b).onclick=e=>{o.visible=!o.visible;e.currentTarget.classList.toggle('on',o.visible)};
+$('exportBtn').onclick=()=>{
+  if(!result)return;const f=x=>+x.toFixed(5);let s='# rough scan polygons\no scan\n';
+  for(let i=0;i<result.verts.length;i+=3)s+=`v ${f(result.verts[i])} ${f(result.verts[i+1])} ${f(result.verts[i+2])}\n`;
+  for(let i=0;i<result.idx.length;i+=3)s+=`f ${result.idx[i]+1} ${result.idx[i+1]+1} ${result.idx[i+2]+1}\n`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/plain'}));a.download='scan.obj';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
+/* ---------- demo: synthetic silhouettes of a 8 × 4 × 10 cm box with a 3 cm tall cap ---------- */
+$('demoBtn').onclick=()=>{
+  shots.length=0;const n=+$('per').value;$('hcm').value=10;
+  for(let i=0;i<n;i++){
+    const th=i*2*Math.PI/n,c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');
+    x.fillStyle='#e8e4dc';x.fillRect(0,0,640,480);
+    const k=30,wb=(8*Math.abs(Math.cos(th))+4*Math.abs(Math.sin(th)))*k,wc=3*k*2;     // box width in view; cap = cylinder
+    x.fillStyle='#2a6fb0';x.fillRect(320-wb/2,400-7*k,wb,7*k);
+    x.fillStyle='#c0392b';x.fillRect(320-wc/2*.8,400-10*k,wc*.8,3*k);
+    addShot(c);
+  }
+  $('msg').textContent='Demo photos loaded (a box with a cap). Press “Build shape”.';
+};
+
+function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera)});
+if(!navigator.mediaDevices?.getUserMedia){$('camBtn').disabled=true;$('msg').textContent='This browser can’t open the camera here — use “Add photo file…”.'}
+segmentAll();badge();mesh();
+window.__cam={addShot,build,get pts(){return pts},get result(){return result}};
+</script>
+</body></html>

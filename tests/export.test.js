@@ -36,6 +36,9 @@ test('timetable pages of the PDF are in capitals', () => {
   const text = Buffer.from(TT.makePdf(data)).toString('latin1');
   assert.ok(text.includes('(MONDAY)') && text.includes('(GRADE 8A)') && text.includes('(FIRST BREAK)'));
   assert.ok(!text.includes('(Monday)'));
+  assert.ok(text.includes('(PERIOD 8)'));
+  /* Nothing on a timetable page may be cut off. */
+  assert.ok(!text.split('stream').filter(p => p.includes('(MONDAY)')).some(p => p.includes('...)')));
 });
 
 test('JSON is stable and puts one record on each line', () => {

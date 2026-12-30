@@ -45,6 +45,11 @@
         o = o || {};
         const [t, size] = fit(s, o.size || 10, o.bold, o.max || W);
         if (o.center) x += (o.max - width(t, size, o.bold)) / 2;
+        if (o.up) {
+          /* Reads bottom to top, centred on y. */
+          ops.push(`BT ${o.grey != null ? o.grey : 0} g /${o.bold ? 'F2' : 'F1'} ${size} Tf 0 1 -1 0 ${n(x)} ${n(H - y - width(t, size, o.bold) / 2)} Tm (${esc(t)}) Tj ET`);
+          return;
+        }
         ops.push(`BT ${o.grey != null ? o.grey : 0} g /${o.bold ? 'F2' : 'F1'} ${size} Tf ${n(x)} ${n(H - y)} Td (${esc(t)}) Tj ET`);
       },
       rect(x, y, w, h, fill) {
@@ -119,39 +124,49 @@
     doc.text(subtitle, M, M + 24, { size: 9, grey: 0.35, max: W - 2 * M });
     const { rows } = TT.bellTimes(data.day);
     const grid = TT.grid(data, kind, id);
-    const top = M + 34, timeW = 86, colW = (W - 2 * M - timeW) / data.day.days.length;
+    /* One row per day and one column per period; registration and breaks are narrow columns. */
+    const days = data.day.days, top = M + 34, dayW = 70, gapW = 26, headH = 28;
+    const periodW = (W - 2 * M - dayW - gapW * rows.filter(r => r.type !== 'period').length) / rows.filter(r => r.type === 'period').length;
     const noteH = notes.length * 9.5 + (notes.length ? 8 : 0);
-    const thin = rows.filter(r => r.type !== 'period').length;
-    const periodH = Math.min(52, (H - top - M - 18 - noteH - thin * 16) / (rows.length - thin));
-    doc.rect(M, top, timeW, 18, 0.9);
-    data.day.days.forEach((d, i) => {
-      doc.rect(M + timeW + i * colW, top, colW, 18, 0.9);
-      doc.text(d, M + timeW + i * colW, top + 12.5, { size: 10, bold: true, max: colW, center: true });
+    const rowH = Math.min(82, (H - top - M - headH - noteH) / days.length);
+    const bodyH = rowH * days.length;
+    doc.rect(M, top, dayW, headH, 0.9);
+    days.forEach((d, i) => {
+      const y = top + headH + i * rowH;
+      doc.rect(M, y, dayW, rowH, 0.9);
+      doc.text(d, M + 3, y + rowH / 2 + 3, { size: 9, bold: true, max: dayW - 6, center: true });
     });
-    let y = top + 18;
+    let x = M + dayW;
     for (const r of rows) {
-      const h = r.type === 'period' ? periodH : 16;
-      doc.rect(M, y, timeW, h, r.type === 'period' ? null : 0.94);
-      if (r.type === 'period') {
-        doc.text(r.label, M + 5, y + h / 2 - 2, { size: 9, bold: true });
-        doc.text(r.start + ' - ' + r.end, M + 5, y + h / 2 + 9, { size: 8, grey: 0.3 });
-        data.day.days.forEach((_, d) => {
-          const x = M + timeW + d * colW;
-          const offDay = r.index >= data.day.periodsPerDay[d];
-          doc.rect(x, y, colW, h, offDay ? 0.85 : null);
-          if (offDay) return;
-          const lines = TT.cellLines(data, kind, grid[d][r.index]);
-          const lh = Math.min(11, (h - 4) / Math.max(2, lines.length));
-          const first = y + h / 2 - (lines.length * lh) / 2 + lh * 0.8;
-          lines.forEach((l, k) => doc.text(l, x + 3, first + k * lh, { size: k % 2 ? 7.5 : 9, bold: !(k % 2), max: colW - 6, center: true }));
-        });
-      } else {
-        doc.rect(M + timeW, y, colW * data.day.days.length, h, 0.94);
-        doc.text(r.start + ' - ' + r.end, M + 5, y + 11, { size: 8, grey: 0.3 });
-        doc.text(r.label, M + timeW, y + 11, { size: 9, grey: 0.3, max: colW * data.day.days.length, center: true });
+      if (r.type !== 'period') {
+        doc.rect(x, top, gapW, headH, 0.9);
+        doc.rect(x, top + headH, gapW, bodyH, 0.94);
+        doc.text(r.label, x + 11, top + headH + bodyH / 2, { size: 8.5, grey: 0.3, up: true, max: bodyH });
+        doc.text(r.start + ' - ' + r.end, x + 21, top + headH + bodyH / 2, { size: 7.5, grey: 0.3, up: true, max: bodyH });
+        x += gapW;
+        continue;
       }
-      y += h;
+      doc.rect(x, top, periodW, headH, 0.9);
+      doc.text(r.label, x + 2, top + 12, { size: 9, bold: true, max: periodW - 4, center: true });
+      doc.text(r.start + ' - ' + r.end, x + 2, top + 23, { size: 7.5, grey: 0.3, max: periodW - 4, center: true });
+      days.forEach((_, d) => {
+        const y = top + headH + d * rowH;
+        const offDay = r.index >= data.day.periodsPerDay[d];
+        doc.rect(x, y, periodW, rowH, offDay ? 0.85 : null);
+        if (offDay) return;
+        const lines = [];
+        TT.cellLines(data, kind, grid[d][r.index]).forEach((l, k) => {
+          const size = k % 2 ? 7 : 8.5;
+          /* Bold capitals are wider than the wrap estimate, so leave them more room. */
+          for (const part of wrap(l.toUpperCase(), size, periodW - (k % 2 ? 6 : 12))) lines.push({ part, size, bold: !(k % 2) });
+        });
+        const lh = Math.min(9.5, (rowH - 4) / Math.max(1, lines.length));
+        const first = y + rowH / 2 - (lines.length * lh) / 2 + lh * 0.8;
+        lines.forEach((l, k) => doc.text(l.part, x + 3, first + k * lh, { size: l.size, bold: l.bold, max: periodW - 6, center: true }));
+      });
+      x += periodW;
     }
+    const y = top + headH + bodyH;
     notes.forEach((l, k) => doc.text(l, M, y + 14 + k * 9.5, { size: 7.5, grey: 0.25, max: W - 2 * M }));
   }
 

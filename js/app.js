@@ -51,20 +51,20 @@
         </div></div>`;
       if (!data.timetable) return html + '<div class="card">No timetable yet. Press <b>Generate timetable</b>.</div>';
       const grid = TT.grid(data, ui.kind, ui.id);
-      const rows = TT.bellTimes(data.day).rows.map(r => {
-        const head = `<th>${r.type === 'period' ? esc(r.label) : ''}<small>${r.start} – ${r.end}</small></th>`;
-        if (r.type !== 'period') return `<tr class="gap">${head}<td colspan="${data.day.days.length}">${esc(r.label)}</td></tr>`;
-        return `<tr>${head}${data.day.days.map((_, d) => {
-          if (r.index >= data.day.periodsPerDay[d]) return '<td class="off"></td>';
-          const lines = TT.cellLines(data, ui.kind, grid[d][r.index]);
-          return `<td>${lines.map((l, i) => i % 2 ? `<small>${esc(l)}</small>` : `<b>${esc(l)}</b>`).join('')}</td>`;
-        }).join('')}</tr>`;
-      }).join('');
+      /* One row per day and one column per period; registration and breaks are narrow columns. */
+      const bells = TT.bellTimes(data.day).rows;
+      const head = bells.map(r => r.type === 'period' ? `<th>${esc(r.label)}<small>${r.start} – ${r.end}</small></th>` : '<th class="gap"></th>').join('');
+      const rows = data.day.days.map((day, d) => `<tr><th class="day">${esc(day)}</th>${bells.map(r => {
+        if (r.type !== 'period') return d ? '' : `<td class="gap" rowspan="${data.day.days.length}"><span>${esc(r.label)} <small>${r.start} – ${r.end}</small></span></td>`;
+        if (r.index >= data.day.periodsPerDay[d]) return '<td class="off"></td>';
+        const lines = TT.cellLines(data, ui.kind, grid[d][r.index]);
+        return `<td>${lines.map((l, i) => i % 2 ? `<small>${esc(l)}</small>` : `<b>${esc(l)}</b>`).join('')}</td>`;
+      }).join('')}</tr>`).join('');
       const who = id => (data.teachers.find(t => t.id === id) || {}).name || '?';
       const sub = id => (data.subjects.find(s => s.id === id) || {}).name || id;
       const blocks = ui.kind === 'class' ? data.lessons.filter(l => l.classes.includes(ui.id) && l.sessions.length > 1)
         .map(l => `<p><b>${esc(l.label)}</b>: ${l.sessions.map(s => esc(`${sub(s.subject)}${s.group ? ' (' + s.group + ')' : ''}, ${who(s.teacher)}`)).join('; ')}</p>`).join('') : '';
-      return html + `<div class="card scroll caps"><table class="week"><tr><th></th>${data.day.days.map(d => `<th>${esc(d)}</th>`).join('')}</tr>${rows}</table>${blocks}</div>`;
+      return html + `<div class="card scroll caps"><table class="week"><tr><th class="day"></th>${head}</tr>${rows}</table>${blocks}</div>`;
     },
 
     day() {

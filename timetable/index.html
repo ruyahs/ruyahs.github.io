@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>School Timetable Builder (Grades 8-12, CAPS)</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f4,#14181a);--card:light-dark(#fff,#1d2326);--ink:light-dark(#18211f,#e8eeec);--mut:light-dark(#5c6b67,#99aaa5);--line:light-dark(#d8ded9,#343d41);--acc:light-dark(#0b6b50,#4cc79f);--on:light-dark(#fff,#07231a);--bad:light-dark(#a32416,#ff8f80)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header,main{max-width:1150px;margin:0 auto;padding:12px 16px}
+h1{font-size:22px;margin:4px 0}h2{font-size:17px;margin:0 0 10px}h3{font-size:15px;margin:16px 0 6px}
+p{margin:6px 0}.mut{color:var(--mut)}.bad{color:var(--bad)}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;max-width:100%}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button.primary,nav button[aria-current=page]{background:var(--acc);color:var(--on);border-color:var(--acc)}
+input[type=number]{width:80px}
+label{display:inline-flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}label>*{color:var(--ink);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:8px 0}
+.row>*{min-width:0;max-width:100%}label input,label select{min-width:0;width:100%}label input[type=number]{width:80px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+th{font-size:13px}
+.week td{text-align:center;min-width:110px;height:48px}.week th{white-space:nowrap}
+.week .gap td,.week .gap th{height:auto;text-align:center;color:var(--mut);font-weight:400}
+.week .off{background:var(--line)}
+.week small{display:block;color:var(--mut)}
+details summary{cursor:pointer}
+.away label{flex-direction:row;font-size:12px;margin-right:6px}
+</style>
+</head>
+<body>
+<header>
+<h1>School Timetable Builder</h1>
+<p class="mut">Grades 8-12, set up for the South African CAPS curriculum. Everything stays in this browser.</p>
+<nav id="nav"></nav>
+</header>
+<main>
+<div id="status" role="status"></div>
+<div id="view"></div>
+</main>
+<script src="js/model.js"></script>
+<script src="js/scheduler.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/bundle.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

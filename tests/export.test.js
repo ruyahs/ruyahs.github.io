@@ -32,6 +32,12 @@ test('PDF is well formed and has a page per class and teacher', () => {
   assert.strictEqual(text.slice(xref, xref + 4), 'xref');
 });
 
+test('timetable pages of the PDF are in capitals', () => {
+  const text = Buffer.from(TT.makePdf(data)).toString('latin1');
+  assert.ok(text.includes('(MONDAY)') && text.includes('(GRADE 8A)') && text.includes('(FIRST BREAK)'));
+  assert.ok(!text.includes('(Monday)'));
+});
+
 test('JSON is stable and puts one record on each line', () => {
   const text = TT.toJSON(data);
   assert.strictEqual(TT.toJSON(TT.fromJSON(text)), text);

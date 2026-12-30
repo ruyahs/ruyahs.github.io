@@ -111,7 +111,9 @@
     }
   }
 
-  function weekPage(doc, data, kind, id, title, subtitle, notes) {
+  function weekPage(out, data, kind, id, title, subtitle, notes) {
+    /* Timetable pages are printed in capitals. */
+    const doc = Object.assign({}, out, { text: (s, x, y, o) => out.text(String(s).toUpperCase(), x, y, o) });
     doc.page();
     doc.text(title, M, M + 8, { size: 18, bold: true });
     doc.text(subtitle, M, M + 24, { size: 9, grey: 0.35, max: W - 2 * M });

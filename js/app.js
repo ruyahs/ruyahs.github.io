@@ -64,7 +64,7 @@
       const sub = id => (data.subjects.find(s => s.id === id) || {}).name || id;
       const blocks = ui.kind === 'class' ? data.lessons.filter(l => l.classes.includes(ui.id) && l.sessions.length > 1)
         .map(l => `<p><b>${esc(l.label)}</b>: ${l.sessions.map(s => esc(`${sub(s.subject)}${s.group ? ' (' + s.group + ')' : ''}, ${who(s.teacher)}`)).join('; ')}</p>`).join('') : '';
-      return html + `<div class="card scroll"><table class="week"><tr><th></th>${data.day.days.map(d => `<th>${esc(d)}</th>`).join('')}</tr>${rows}</table>${blocks}</div>`;
+      return html + `<div class="card scroll caps"><table class="week"><tr><th></th>${data.day.days.map(d => `<th>${esc(d)}</th>`).join('')}</tr>${rows}</table>${blocks}</div>`;
     },
 
     day() {

@@ -89,6 +89,7 @@ test('browser interface', { skip: !playwright && 'Playwright is not installed' }
   await t.test('generate, then view a class and a teacher', async () => {
     await generate(page);
     assert.strictEqual(await page.locator('table.week tr').count(), 12);
+    assert.match(await page.locator('table.week').innerText(), /MONDAY[^]*PERIOD 1/);
     await matches(page, 'class-8a');
     await page.getByLabel('Class', { exact: true }).selectOption('10C');
     assert.match(await page.locator('#view').innerText(), /Elective block 1/);
